@@ -6,7 +6,7 @@
 console.log("Dashboard JavaScript loaded");
 
 console.log("Refresh button:", document.getElementById("refreshBtn"));
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = "https://customer-churn-analysis-lac.vercel.app/";
 
 // Chart instances
 
