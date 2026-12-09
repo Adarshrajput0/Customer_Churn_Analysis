@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Customer Churn Intelligence Dashboard</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body>
+    <div class="app-container">
+      <!-- SIDEBAR -->
+
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-logo">CI</div>
+
+          <div>
+            <h2>Churn<span>IQ</span></h2>
+            <small>INTELLIGENCE PLATFORM</small>
+          </div>
+        </div>
+
+        <div class="sidebar-heading">WORKSPACE</div>
+
+        <nav class="navigation">
+          <a href="#overview" class="nav-link active">
+            <span>▦</span>
+            Overview
+          </a>
+
+          <a href="#analytics" class="nav-link">
+            <span>▥</span>
+            Churn Analytics
+          </a>
+
+          <a href="#reasons" class="nav-link">
+            <span>◷</span>
+            Cancellation Reasons
+          </a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="connection-status">
+            <span class="status-dot"></span>
+            API Connection
+          </div>
+
+          <h4>Customer Churn</h4>
+          <p>Intelligence Dashboard</p>
+
+          <small>SQLite · FastAPI · Chart.js</small>
+        </div>
+      </aside>
+
+      <!-- MAIN CONTENT -->
+
+      <main class="main-content">
+        <!-- HEADER -->
+
+        <header class="top-header">
+          <div>
+            <div class="breadcrumb">CUSTOMER ANALYTICS / OVERVIEW</div>
+
+            <h1>Customer Churn Intelligence</h1>
+
+            <p class="header-description">
+              Monitor customer retention, understand churn patterns, and
+              identify high-risk customer segments.
+            </p>
+          </div>
+
+          <div class="header-actions">
+            <div class="api-status" id="apiStatus">
+              <span class="status-dot"></span>
+              Connecting...
+            </div>
+
+            <button id="refreshBtn" class="refresh-button">
+              ↻ Refresh Data
+            </button>
+          </div>
+        </header>
+
+        <!-- OVERVIEW SECTION -->
+
+        <section id="overview">
+          <div class="section-header">
+            <div>
+              <h2>Performance Overview</h2>
+              <p>Your customer base at a glance</p>
+            </div>
+
+            <span class="section-tag"> LIVE DATABASE DATA </span>
+          </div>
+
+          <!-- KPI CARDS -->
+
+          <div class="kpi-grid">
+            <!-- TOTAL CUSTOMERS -->
+
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span>Total Customers</span>
+
+                <div class="kpi-icon blue">◎</div>
+              </div>
+
+              <h2 id="totalCustomers">--</h2>
+
+              <p>Unique subscribed customers</p>
+            </div>
+
+            <!-- CHURNED CUSTOMERS -->
+
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span>Churned Customers</span>
+
+                <div class="kpi-icon red">↘</div>
+              </div>
+
+              <h2 id="churnedCustomers">--</h2>
+
+              <p>Customers with cancellation dates</p>
+            </div>
+
+            <!-- CHURN RATE -->
+
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span>Churn Rate</span>
+
+                <div class="kpi-icon orange">%</div>
+              </div>
+
+              <h2 id="churnRate">--</h2>
+
+              <p>Percentage of churned customers</p>
+            </div>
+
+            <!-- RETENTION RATE -->
+
+            <div class="kpi-card">
+              <div class="kpi-header">
+                <span>Retention Rate</span>
+
+                <div class="kpi-icon green">✓</div>
+              </div>
+
+              <h2 id="retentionRate">--</h2>
+
+              <p>Percentage of retained customers</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHURN ANALYTICS -->
+
+        <section id="analytics" class="analytics-section">
+          <div class="section-header">
+            <div>
+              <h2>Churn Analytics</h2>
+
+              <p>
+                Understand customer cancellation patterns across different
+                segments.
+              </p>
+            </div>
+          </div>
+
+          <div class="chart-grid">
+            <!-- CHURN BY PLAN -->
+
+            <div class="chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3>Churn by Subscription Plan</h3>
+
+                  <p>Customer churn percentage by plan</p>
+                </div>
+
+                <span class="chart-tag"> BY PLAN </span>
+              </div>
+
+              <div class="chart-container">
+                <canvas id="planChart"></canvas>
+              </div>
+            </div>
+
+            <!-- CHURN BY CONTRACT -->
+
+            <div class="chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3>Churn by Contract Type</h3>
+
+                  <p>Monthly vs Annual contract performance</p>
+                </div>
+
+                <span class="chart-tag"> BY CONTRACT </span>
+              </div>
+
+              <div class="chart-container">
+                <canvas id="contractChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CANCELLATION REASONS -->
+
+        <section id="reasons" class="reasons-section">
+          <div class="section-header">
+            <div>
+              <h2>Why Customers Leave</h2>
+
+              <p>Understand the main reasons behind customer cancellations.</p>
+            </div>
+          </div>
+
+          <div class="reason-grid">
+            <!-- REASONS CHART -->
+
+            <div class="chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3>Cancellation Reasons</h3>
+
+                  <p>Distribution of customer churn reasons</p>
+                </div>
+              </div>
+
+              <div class="reason-chart-container">
+                <canvas id="reasonChart"></canvas>
+              </div>
+            </div>
+
+            <!-- BUSINESS INSIGHTS -->
+
+            <div class="chart-card insights-card">
+              <div class="chart-header">
+                <div>
+                  <h3>Business Insights</h3>
+
+                  <p>Automatically generated observations</p>
+                </div>
+              </div>
+
+              <div id="insightsList" class="insights-list">
+                <p>Loading insights...</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ERROR MESSAGE -->
+
+        <div id="errorMessage" class="error-message" hidden></div>
+
+        <!-- FOOTER -->
+
+        <footer>
+          <span> Customer Churn Intelligence </span>
+
+          <span> Powered by FastAPI & SQLite </span>
+        </footer>
+      </main>
+    </div>
+
+    <!-- JAVASCRIPT -->
+
+    <script src="script.js"></script>
+  </body>
+</html>
