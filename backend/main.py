@@ -6,10 +6,13 @@ import sqlite3
 app = FastAPI(title="Customer Churn Intelligence API")
 
 # Exact database path from Jupyter
-DB_PATH = Path(
-    r"C:\Users\adars\OneDrive\Desktop\Data Analysis\customer_churn.db"
-)
+# DB_PATH = Path(
+#     r"C:\Users\adars\OneDrive\Desktop\Data Analysis\customer_churn.db"
+# )
 
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent / "customer_churn.db"
 # CORS configuration
 app.add_middleware(
     CORSMiddleware,
