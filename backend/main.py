@@ -7,12 +7,25 @@ app = FastAPI(title="Customer Churn Intelligence API")
 
 DB_PATH = Path(__file__).resolve().parent / "customer_churn.db"
 
+# app.add_middleware(
+#     CORSMiddleware,
+#     allow_origins=[
+#         "http://127.0.0.1:5500",
+#         "http://localhost:5500",
+#         "https://customerchurnanalysis-fronte-git-567ccc-adarshrajput0s-projects.vercel.app/"
+#     ],
+#     allow_credentials=False,
+#     allow_methods=["*"],
+#     allow_headers=["*"],
+# )
+
+
+from fastapi.middleware.cors import CORSMiddleware
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "https://customer-churn-analysis-lac.vercel.app"
+        "https://customerchurnanalysis-fronte-git-567ccc-adarshrajput0s-projects.vercel.app"
     ],
     allow_credentials=False,
     allow_methods=["*"],
