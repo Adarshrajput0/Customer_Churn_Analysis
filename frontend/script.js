@@ -6,7 +6,7 @@
 console.log("Dashboard JavaScript loaded");
 
 console.log("Refresh button:", document.getElementById("refreshBtn"));
-const API_BASE = "https://customer-churn-analysis-lac.vercel.app/";
+const API_BASE = "https://customer-churn-analysis-ashen.vercel.app";
 
 // Chart instances
 
