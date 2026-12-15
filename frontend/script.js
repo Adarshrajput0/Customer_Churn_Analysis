@@ -13,7 +13,6 @@ const API_BASE = "https://customer-churn-analysis-ashen.vercel.app";
 let planChart = null;
 
 let contractChart = null;
-
 let reasonChart = null;
 
 // ========================================
