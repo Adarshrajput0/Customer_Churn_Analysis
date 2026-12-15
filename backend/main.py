@@ -20,13 +20,9 @@ DB_PATH = Path(__file__).resolve().parent / "customer_churn.db"
 # )
 
 
-from fastapi.middleware.cors import CORSMiddleware
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://customerchurnanalysis-fronte-git-567ccc-adarshrajput0s-projects.vercel.app"
-    ],
+    allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
