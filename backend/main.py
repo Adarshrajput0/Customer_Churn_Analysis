@@ -5,30 +5,28 @@ import sqlite3
 
 app = FastAPI(title="Customer Churn Intelligence API")
 
-# Exact database path from Jupyter
-# DB_PATH = Path(
-#     r"C:\Users\adars\OneDrive\Desktop\Data Analysis\customer_churn.db"
-# )
-
-from pathlib import Path
-
 DB_PATH = Path(__file__).resolve().parent / "customer_churn.db"
-# CORS configuration
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+        "https://customer-churn-analysis-lac.vercel.app"
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
 def get_connection():
-
     if not DB_PATH.is_file():
         raise FileNotFoundError(f"Database not found: {DB_PATH}")
 
-    return sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 @app.get("/")
@@ -162,54 +160,6 @@ def get_summary():
     }
 
 
-
-@app.get("/api/summary")
-def get_summary():
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    # Total customers
-    cursor.execute("""
-        SELECT COUNT(DISTINCT customerid)
-        FROM db_subscription
-    """)
-    total_customers = cursor.fetchone()[0] or 0
-
-    # Churned customers
-    # A non-null cancellation_date indicates cancellation.
-    cursor.execute("""
-        SELECT COUNT(DISTINCT customerid)
-        FROM db_subscription
-        WHERE cancellation_date IS NOT NULL
-          AND TRIM(cancellation_date) != ''
-    """)
-    churned_customers = cursor.fetchone()[0] or 0
-
-    # Retained customers
-    retained_customers = total_customers - churned_customers
-
-    # Churn rate
-    churn_rate = (
-        (churned_customers / total_customers) * 100
-        if total_customers > 0 else 0
-    )
-
-    # Retention rate
-    retention_rate = (
-        (retained_customers / total_customers) * 100
-        if total_customers > 0 else 0
-    )
-
-    conn.close()
-
-    return {
-        "total_customers": total_customers,
-        "churned_customers": churned_customers,
-        "retained_customers": retained_customers,
-        "churn_rate": round(churn_rate, 2),
-        "retention_rate": round(retention_rate, 2)
-    }
 
 @app.get("/api/churn-by-plan")
 def churn_by_plan():
