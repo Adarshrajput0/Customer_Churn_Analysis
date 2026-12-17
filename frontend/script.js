@@ -1,339 +1,679 @@
-// ========================================
+// ======================================================
 // CUSTOMER CHURN INTELLIGENCE DASHBOARD
-// ========================================
+// Dynamic CSV / Excel Upload + SQLite Demo Dashboard
+// ======================================================
 
-// FastAPI backend URL
-console.log("Dashboard JavaScript loaded");
-
-console.log("Refresh button:", document.getElementById("refreshBtn"));
 const API_BASE = "https://customer-churn-analysis-ashen.vercel.app";
 
-// Chart instances
-
 let planChart = null;
-
 let contractChart = null;
 let reasonChart = null;
 
-// ========================================
-// HELPER FUNCTIONS
-// ========================================
+let currentSource = "demo";
+let uploadedData = null;
 
-// Fetch API data
+// ======================================================
+// DOM HELPERS
+// ======================================================
 
-async function fetchData(endpoint) {
-  const response = await fetch(`${API_BASE}${endpoint}`);
-
-  if (!response.ok) {
-    throw new Error(`${endpoint} failed with status ${response.status}`);
-  }
-
-  return await response.json();
+function getElement(id) {
+  return document.getElementById(id);
 }
-
-// Format numbers
 
 function formatNumber(value) {
   return Number(value || 0).toLocaleString("en-IN");
 }
 
-// Format percentages
-
 function formatPercentage(value) {
   return `${Number(value || 0).toFixed(2)}%`;
 }
 
-// Safely insert text into HTML
-
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;",
-    };
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      })[character],
+  );
+}
 
-    return entities[character];
+// ======================================================
+// ERROR HANDLING
+// ======================================================
+
+function showError(message) {
+  const errorElement =
+    getElement("errorMessage") || getElement("errorContainer");
+
+  if (!errorElement) {
+    console.error(message);
+    return;
+  }
+
+  errorElement.textContent = message;
+  errorElement.hidden = false;
+}
+
+function clearError() {
+  const errorElement =
+    getElement("errorMessage") || getElement("errorContainer");
+
+  if (!errorElement) return;
+
+  errorElement.textContent = "";
+  errorElement.hidden = true;
+}
+
+// ======================================================
+// API STATUS
+// ======================================================
+
+function updateAPIStatus(status, message) {
+  const statusElement = getElement("apiStatus");
+
+  if (!statusElement) return;
+
+  statusElement.textContent = message;
+
+  statusElement.classList.remove("online", "offline", "loading");
+
+  statusElement.classList.add(status);
+}
+
+// ======================================================
+// API REQUEST
+// ======================================================
+
+async function fetchData(endpoint) {
+  const response = await fetch(`${API_BASE}${endpoint}`);
+
+  if (!response.ok) {
+    throw new Error(`Server error: ${response.status}`);
+  }
+
+  return await response.json();
+}
+
+// ======================================================
+// CREATE UPLOAD INTERFACE
+// ======================================================
+
+function createUploadInterface() {
+  if (getElement("uploadSection")) return;
+
+  const dashboard = document.querySelector("main");
+
+  if (!dashboard) {
+    console.error("Main dashboard section not found.");
+    return;
+  }
+
+  const uploadSection = document.createElement("section");
+
+  uploadSection.id = "uploadSection";
+  uploadSection.className = "upload-section";
+
+  uploadSection.innerHTML = `
+        <div class="upload-card">
+
+            <div class="upload-heading">
+                <div>
+                    <span class="upload-label">DATA IMPORT</span>
+
+                    <h2>Analyze Your Own Dataset</h2>
+
+                    <p>
+                        Upload a CSV or Excel file to generate
+                        customer churn analytics automatically.
+                    </p>
+                </div>
+
+                <div class="upload-icon">📊</div>
+            </div>
+
+            <div class="upload-area" id="uploadArea">
+
+                <div class="upload-symbol">⬆</div>
+
+                <h3>Upload Your Dataset</h3>
+
+                <p>
+                    Drag and drop your file here or browse files.
+                </p>
+
+                <label for="datasetFile" class="upload-button">
+                    Choose File
+                </label>
+
+                <input
+                    type="file"
+                    id="datasetFile"
+                    accept=".csv,.xlsx,.xls"
+                    hidden
+                >
+
+                <p class="file-info">
+                    Supported formats: CSV, XLSX, XLS
+                </p>
+
+            </div>
+
+            <div id="selectedFile" class="selected-file"></div>
+
+            <button
+                id="analyzeBtn"
+                class="analyze-button"
+                disabled
+            >
+                Analyze Dataset
+            </button>
+
+            <div id="uploadProgress" class="upload-progress"></div>
+
+            <div class="dataset-actions">
+
+                <button id="demoDataBtn" class="secondary-button">
+                    View Demo Dataset
+                </button>
+
+                <button id="uploadedDataBtn"
+                        class="secondary-button"
+                        hidden>
+                    View Uploaded Dataset
+                </button>
+
+            </div>
+
+        </div>
+    `;
+
+  dashboard.prepend(uploadSection);
+
+  addUploadStyles();
+  setupUploadEvents();
+}
+
+// ======================================================
+// UPLOAD CSS
+// ======================================================
+
+function addUploadStyles() {
+  if (getElement("dynamicUploadStyles")) return;
+
+  const style = document.createElement("style");
+
+  style.id = "dynamicUploadStyles";
+
+  style.textContent = `
+
+        .upload-section {
+            margin: 25px 0;
+        }
+
+        .upload-card {
+            background: var(--card-bg, #171c2b);
+            border: 1px solid var(--border-color, #30384b);
+            border-radius: 18px;
+            padding: 25px;
+        }
+
+        .upload-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .upload-heading h2 {
+            margin: 8px 0;
+        }
+
+        .upload-heading p {
+            opacity: 0.7;
+        }
+
+        .upload-label {
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: #8b9cff;
+            font-weight: bold;
+        }
+
+        .upload-icon {
+            font-size: 40px;
+        }
+
+        .upload-area {
+            border: 2px dashed #6574a5;
+            border-radius: 15px;
+            padding: 35px 15px;
+            text-align: center;
+            transition: 0.3s;
+        }
+
+        .upload-area.dragover {
+            border-color: #6d8cff;
+            background: rgba(109, 140, 255, 0.1);
+        }
+
+        .upload-symbol {
+            font-size: 35px;
+            margin-bottom: 12px;
+        }
+
+        .upload-area h3 {
+            margin-bottom: 8px;
+        }
+
+        .upload-area p {
+            opacity: 0.7;
+        }
+
+        .upload-button,
+        .analyze-button,
+        .secondary-button {
+            display: inline-block;
+            padding: 11px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            margin-top: 12px;
+            transition: 0.2s;
+        }
+
+        .upload-button {
+            background: #536dfe;
+            color: white;
+        }
+
+        .analyze-button {
+            width: 100%;
+            background: #536dfe;
+            color: white;
+            margin-top: 18px;
+        }
+
+        .analyze-button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .secondary-button {
+            background: transparent;
+            color: inherit;
+            border: 1px solid #6574a5;
+            margin-right: 8px;
+        }
+
+        .upload-button:hover,
+        .analyze-button:not(:disabled):hover,
+        .secondary-button:hover {
+            opacity: 0.8;
+        }
+
+        .file-info {
+            font-size: 12px;
+            margin-top: 15px;
+        }
+
+        .selected-file {
+            margin-top: 15px;
+            font-size: 13px;
+        }
+
+        .upload-progress {
+            margin-top: 12px;
+            font-size: 13px;
+        }
+
+        .dataset-actions {
+            margin-top: 10px;
+        }
+
+        @media(max-width: 600px) {
+            .upload-heading {
+                align-items: flex-start;
+            }
+
+            .upload-card {
+                padding: 18px;
+            }
+        }
+    `;
+
+  document.head.appendChild(style);
+}
+
+// ======================================================
+// UPLOAD EVENTS
+// ======================================================
+
+function setupUploadEvents() {
+  const fileInput = getElement("datasetFile");
+  const uploadArea = getElement("uploadArea");
+  const analyzeBtn = getElement("analyzeBtn");
+
+  const demoBtn = getElement("demoDataBtn");
+  const uploadedBtn = getElement("uploadedDataBtn");
+
+  fileInput.addEventListener("change", function () {
+    const file = this.files[0];
+
+    if (!file) return;
+
+    selectFile(file);
+  });
+
+  uploadArea.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    uploadArea.classList.add("dragover");
+  });
+
+  uploadArea.addEventListener("dragleave", () => {
+    uploadArea.classList.remove("dragover");
+  });
+
+  uploadArea.addEventListener("drop", (event) => {
+    event.preventDefault();
+
+    uploadArea.classList.remove("dragover");
+
+    const file = event.dataTransfer.files[0];
+
+    if (!file) return;
+
+    const allowed = /\.(csv|xlsx|xls)$/i.test(file.name);
+
+    if (!allowed) {
+      showError("Please upload a CSV or Excel file.");
+      return;
+    }
+
+    fileInput.files = event.dataTransfer.files;
+
+    selectFile(file);
+  });
+
+  analyzeBtn.addEventListener("click", analyzeUploadedFile);
+
+  demoBtn.addEventListener("click", () => {
+    currentSource = "demo";
+    uploadedData = null;
+    loadDashboard();
+  });
+
+  uploadedBtn.addEventListener("click", () => {
+    if (!uploadedData) return;
+
+    currentSource = "upload";
+
+    renderDashboard(uploadedData);
   });
 }
 
-// API connection status
+// ======================================================
+// SELECT FILE
+// ======================================================
 
-function updateAPIStatus(status, message) {
-  const apiStatus = document.getElementById("apiStatus");
+function selectFile(file) {
+  clearError();
 
-  apiStatus.classList.remove("connected", "failed");
+  const allowed = /\.(csv|xlsx|xls)$/i.test(file.name);
 
-  if (status === "connected") {
-    apiStatus.classList.add("connected");
+  if (!allowed) {
+    showError("Only CSV, XLSX and XLS files are supported.");
+    return;
   }
 
-  if (status === "failed") {
-    apiStatus.classList.add("failed");
+  // Maximum file size: 10 MB
+  if (file.size > 10 * 1024 * 1024) {
+    showError("File size must be less than 10 MB.");
+    return;
   }
 
-  apiStatus.innerHTML = `
-        <span class="status-dot"></span>
-        ${escapeHTML(message)}
-    `;
+  getElement("selectedFile").textContent =
+    `Selected: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+
+  getElement("analyzeBtn").disabled = false;
 }
 
-// Display errors
+// ======================================================
+// UPLOAD AND ANALYZE DATASET
+// ======================================================
 
-function showError(message) {
-  const errorContainer = document.getElementById("errorContainer");
+async function analyzeUploadedFile() {
+  const fileInput = getElement("datasetFile");
+  const file = fileInput.files[0];
 
-  if (errorContainer) {
-    errorContainer.textContent = message;
-    errorContainer.hidden = false;
-  } else {
-    console.error(message);
+  if (!file) {
+    showError("Please select a dataset first.");
+    return;
+  }
+
+  clearError();
+
+  const analyzeBtn = getElement("analyzeBtn");
+  const progress = getElement("uploadProgress");
+
+  analyzeBtn.disabled = true;
+
+  progress.textContent = "Uploading and analyzing your dataset...";
+
+  updateAPIStatus("loading", "Analyzing Dataset");
+
+  try {
+    const formData = new FormData();
+
+    formData.append("file", file);
+
+    const response = await fetch(`${API_BASE}/api/analyze-upload`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.detail || "Unable to analyze this dataset.");
+    }
+
+    uploadedData = normalizeUploadResponse(result);
+
+    currentSource = "upload";
+
+    getElement("uploadedDataBtn").hidden = false;
+
+    progress.textContent = `Successfully analyzed ${formatNumber(uploadedData.summary.total_customers)} customers.`;
+
+    renderDashboard(uploadedData);
+  } catch (error) {
+    console.error("Upload error:", error);
+
+    progress.textContent = "";
+
+    showError(error.message || "Something went wrong during upload.");
+
+    updateAPIStatus("offline", "Upload Failed");
+  } finally {
+    analyzeBtn.disabled = false;
   }
 }
 
-// Clear errors
+// ======================================================
+// NORMALIZE UPLOAD RESPONSE
+// ======================================================
 
-function clearError() {
-  const errorContainer = document.getElementById("errorContainer");
-
-  if (errorContainer) {
-    errorContainer.hidden = true;
-    errorContainer.textContent = "";
-  }
-}
-
-// Destroy old chart
-
-function destroyChart(chart) {
-  if (chart) {
-    chart.destroy();
-  }
-}
-
-// ========================================
-// 1. LOAD KPI SUMMARY
-// ========================================
-
-async function loadSummary() {
-  const data = await fetchData("/api/summary");
-
-  document.getElementById("totalCustomers").textContent = formatNumber(
-    data.total_customers,
-  );
-
-  document.getElementById("churnedCustomers").textContent = formatNumber(
-    data.churned_customers,
-  );
-
-  document.getElementById("churnRate").textContent = formatPercentage(
-    data.churn_rate,
-  );
-
-  document.getElementById("retentionRate").textContent = formatPercentage(
-    data.retention_rate,
-  );
-
-  return data;
-}
-
-// ========================================
-// 2. CHART COMMON OPTIONS
-// ========================================
-
-function getBarOptions() {
+function normalizeUploadResponse(data) {
   return {
-    responsive: true,
+    summary: data.summary || {},
 
-    maintainAspectRatio: false,
+    plans: data.churn_by_plan || data.plans || [],
 
-    plugins: {
-      legend: {
-        display: false,
-      },
+    contracts: data.churn_by_contract || data.contracts || [],
 
-      tooltip: {
-        callbacks: {
-          label: function (context) {
-            return `${context.parsed.y}%`;
-          },
-        },
-      },
-    },
-
-    scales: {
-      y: {
-        beginAtZero: true,
-
-        max: 100,
-
-        ticks: {
-          callback: function (value) {
-            return `${value}%`;
-          },
-
-          font: {
-            size: 10,
-          },
-
-          color: "#8793a5",
-        },
-
-        grid: {
-          color: "#edf0f5",
-        },
-
-        border: {
-          display: false,
-        },
-      },
-
-      x: {
-        ticks: {
-          font: {
-            size: 10,
-          },
-
-          color: "#8793a5",
-        },
-
-        grid: {
-          display: false,
-        },
-
-        border: {
-          display: false,
-        },
-      },
-    },
+    reasons: data.churn_reasons || data.reasons || [],
   };
 }
 
-// ========================================
-// 3. CHURN BY SUBSCRIPTION PLAN
-// ========================================
+// ======================================================
+// LOAD ORIGINAL SQLITE DASHBOARD
+// ======================================================
 
-async function loadPlanChart() {
-  const data = await fetchData("/api/churn-by-plan");
+async function loadDashboard() {
+  clearError();
 
-  const labels = data.map((item) => item.plan_type || "Unknown");
+  updateAPIStatus("loading", "Connecting...");
 
-  const values = data.map((item) => Number(item.churn_rate));
+  try {
+    const [summary, plans, contracts, reasons] = await Promise.all([
+      fetchData("/api/summary"),
 
-  const ctx = document.getElementById("planChart");
+      fetchData("/api/churn-by-plan"),
 
-  destroyChart(planChart);
+      fetchData("/api/churn-by-contract"),
 
-  planChart = new Chart(ctx, {
+      fetchData("/api/churn-reasons"),
+    ]);
+
+    currentSource = "demo";
+
+    const dashboardData = {
+      summary,
+      plans,
+      contracts,
+      reasons,
+    };
+
+    renderDashboard(dashboardData);
+
+    updateAPIStatus("online", "API Connected");
+  } catch (error) {
+    console.error("Dashboard error:", error);
+
+    updateAPIStatus("offline", "API Offline");
+
+    showError("Unable to load dashboard data. Please check your backend API.");
+  }
+}
+
+// ======================================================
+// RENDER COMPLETE DASHBOARD
+// ======================================================
+
+function renderDashboard(data) {
+  clearError();
+
+  const summary = data.summary || {};
+
+  updateSummary(summary);
+
+  renderPlanChart(data.plans || []);
+
+  renderContractChart(data.contracts || []);
+
+  renderReasonChart(data.reasons || []);
+
+  loadInsights(
+    summary,
+    data.plans || [],
+    data.contracts || [],
+    data.reasons || [],
+  );
+
+  updateAPIStatus(
+    "online",
+    currentSource === "upload" ? "Uploaded Dataset" : "Demo Database",
+  );
+}
+
+// ======================================================
+// UPDATE KPI CARDS
+// ======================================================
+
+function updateSummary(summary) {
+  if (getElement("totalCustomers")) {
+    getElement("totalCustomers").textContent = formatNumber(
+      summary.total_customers,
+    );
+  }
+
+  if (getElement("churnedCustomers")) {
+    getElement("churnedCustomers").textContent = formatNumber(
+      summary.churned_customers,
+    );
+  }
+
+  if (getElement("churnRate")) {
+    getElement("churnRate").textContent = formatPercentage(summary.churn_rate);
+  }
+
+  if (getElement("retentionRate")) {
+    getElement("retentionRate").textContent = formatPercentage(
+      summary.retention_rate,
+    );
+  }
+}
+
+// ======================================================
+// DESTROY OLD CHARTS
+// ======================================================
+
+function destroyCharts() {
+  if (planChart) {
+    planChart.destroy();
+    planChart = null;
+  }
+
+  if (contractChart) {
+    contractChart.destroy();
+    contractChart = null;
+  }
+
+  if (reasonChart) {
+    reasonChart.destroy();
+    reasonChart = null;
+  }
+}
+
+// ======================================================
+// PLAN CHART
+// ======================================================
+
+function renderPlanChart(data) {
+  const canvas = getElement("planChart");
+
+  if (!canvas || typeof Chart === "undefined") return;
+
+  if (planChart) {
+    planChart.destroy();
+  }
+
+  const labels = data.map((item) => item.plan_type || item.plan || "Unknown");
+
+  const values = data.map((item) => Number(item.churn_rate || 0));
+
+  planChart = new Chart(canvas, {
     type: "bar",
 
     data: {
-      labels: labels,
+      labels,
 
       datasets: [
         {
-          label: "Churn Rate",
+          label: "Churn Rate (%)",
 
           data: values,
 
-          backgroundColor: ["#6d91ed", "#8cabeF", "#a9bdf0", "#c1cef3"],
+          backgroundColor: "#6578ff",
 
           borderRadius: 7,
-
-          maxBarThickness: 48,
-        },
-      ],
-    },
-
-    options: getBarOptions(),
-  });
-}
-
-// ========================================
-// 4. CHURN BY CONTRACT TYPE
-// ========================================
-
-async function loadContractChart() {
-  const data = await fetchData("/api/churn-by-contract");
-
-  const labels = data.map((item) => item.contract_type || "Unknown");
-
-  const values = data.map((item) => Number(item.churn_rate));
-
-  const ctx = document.getElementById("contractChart");
-
-  destroyChart(contractChart);
-
-  contractChart = new Chart(ctx, {
-    type: "bar",
-
-    data: {
-      labels: labels,
-
-      datasets: [
-        {
-          label: "Churn Rate",
-
-          data: values,
-
-          backgroundColor: ["#68b5a0", "#e6a34c"],
-
-          borderRadius: 7,
-
-          maxBarThickness: 55,
-        },
-      ],
-    },
-
-    options: getBarOptions(),
-  });
-}
-
-// ========================================
-// 5. CANCELLATION REASONS
-// ========================================
-
-async function loadReasonChart() {
-  const data = await fetchData("/api/churn-reasons");
-
-  const labels = data.map((item) => item.reason);
-
-  const values = data.map((item) => Number(item.customers));
-
-  const ctx = document.getElementById("reasonChart");
-
-  destroyChart(reasonChart);
-
-  reasonChart = new Chart(ctx, {
-    type: "doughnut",
-
-    data: {
-      labels: labels,
-
-      datasets: [
-        {
-          data: values,
-
-          backgroundColor: [
-            "#4779e8",
-
-            "#68b5a0",
-
-            "#e7ad5c",
-
-            "#e47b7f",
-
-            "#8e83cb",
-
-            "#83a8c7",
-          ],
-
-          borderWidth: 3,
-
-          borderColor: "#ffffff",
-
-          hoverOffset: 6,
         },
       ],
     },
@@ -343,311 +683,282 @@ async function loadReasonChart() {
 
       maintainAspectRatio: false,
 
-      cutout: "62%",
-
       plugins: {
         legend: {
-          position: "bottom",
+          display: false,
+        },
+      },
 
-          labels: {
-            usePointStyle: true,
-
-            pointStyle: "circle",
-
-            boxWidth: 7,
-
-            padding: 14,
-
-            font: {
-              size: 10,
-            },
-
-            color: "#778397",
-          },
+      scales: {
+        y: {
+          beginAtZero: true,
+          max: 100,
         },
       },
     },
   });
-
-  return data;
 }
 
-// ========================================
-// 6. BUSINESS INSIGHTS
-// ========================================
+// ======================================================
+// CONTRACT CHART
+// ======================================================
+
+function renderContractChart(data) {
+  const canvas = getElement("contractChart");
+
+  if (!canvas || typeof Chart === "undefined") return;
+
+  if (contractChart) {
+    contractChart.destroy();
+  }
+
+  const labels = data.map(
+    (item) => item.contract_type || item.contract || "Unknown",
+  );
+
+  const values = data.map((item) => Number(item.churn_rate || 0));
+
+  contractChart = new Chart(canvas, {
+    type: "bar",
+
+    data: {
+      labels,
+
+      datasets: [
+        {
+          label: "Churn Rate (%)",
+
+          data: values,
+
+          backgroundColor: "#e6a34c",
+
+          borderRadius: 7,
+        },
+      ],
+    },
+
+    options: {
+      responsive: true,
+
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          display: false,
+        },
+      },
+
+      scales: {
+        y: {
+          beginAtZero: true,
+          max: 100,
+        },
+      },
+    },
+  });
+}
+
+// ======================================================
+// CHURN REASONS CHART
+// ======================================================
+
+function renderReasonChart(data) {
+  const canvas = getElement("reasonChart");
+
+  if (!canvas || typeof Chart === "undefined") return;
+
+  if (reasonChart) {
+    reasonChart.destroy();
+  }
+
+  const labels = data.map(
+    (item) => item.reason || item.cancellation_reason || "Unknown",
+  );
+
+  const values = data.map((item) =>
+    Number(item.customers || item.total_customers || 0),
+  );
+
+  reasonChart = new Chart(canvas, {
+    type: "doughnut",
+
+    data: {
+      labels,
+
+      datasets: [
+        {
+          data: values,
+
+          backgroundColor: [
+            "#6578ff",
+            "#e6a34c",
+            "#36b9a0",
+            "#d76b8a",
+            "#a78bfa",
+            "#56a3d9",
+            "#d6c36a",
+          ],
+
+          borderWidth: 2,
+        },
+      ],
+    },
+
+    options: {
+      responsive: true,
+
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: "bottom",
+        },
+      },
+    },
+  });
+}
+
+// ======================================================
+// BUSINESS INSIGHTS
+// ======================================================
 
 function loadInsights(summary, plans, contracts, reasons) {
-  const insightsContainer = document.getElementById("insightsList");
+  const container = getElement("insightsList");
+
+  if (!container) return;
 
   const insights = [];
 
-  // Highest churn plan
+  const total = Number(summary.total_customers || 0);
+
+  const churned = Number(summary.churned_customers || 0);
+
+  const churnRate = Number(summary.churn_rate || 0);
+
+  const retentionRate = Number(summary.retention_rate || 0);
+
+  if (total === 0) {
+    container.innerHTML = `
+            <p>No customer data is available for analysis.</p>
+        `;
+
+    return;
+  }
+
+  insights.push(`
+        <div class="insight-item">
+            <strong>Customer Base</strong>
+            <p>
+                Your dataset contains ${formatNumber(total)}
+                customers.
+            </p>
+        </div>
+    `);
+
+  insights.push(`
+        <div class="insight-item">
+            <strong>Customer Churn</strong>
+            <p>
+                ${formatNumber(churned)} customers have churned,
+                representing ${formatPercentage(churnRate)}
+                of your customer base.
+            </p>
+        </div>
+    `);
+
+  insights.push(`
+        <div class="insight-item">
+            <strong>Customer Retention</strong>
+            <p>
+                Your retention rate is
+                ${formatPercentage(retentionRate)}.
+            </p>
+        </div>
+    `);
 
   if (plans.length > 0) {
     const highestPlan = [...plans].sort(
-      (a, b) => Number(b.churn_rate) - Number(a.churn_rate),
+      (a, b) => Number(b.churn_rate || 0) - Number(a.churn_rate || 0),
     )[0];
 
-    insights.push({
-      title: `${highestPlan.plan_type} plan has the highest churn`,
-
-      description: `${highestPlan.churn_rate}% churn rate among ${highestPlan.total_customers} customers.`,
-    });
+    insights.push(`
+            <div class="insight-item">
+                <strong>Plan Analysis</strong>
+                <p>
+                    ${escapeHTML(highestPlan.plan_type || highestPlan.plan || "Unknown")}
+                    has the highest churn rate at
+                    ${formatPercentage(highestPlan.churn_rate)}.
+                </p>
+            </div>
+        `);
   }
-
-  // Highest churn contract
 
   if (contracts.length > 0) {
     const highestContract = [...contracts].sort(
-      (a, b) => Number(b.churn_rate) - Number(a.churn_rate),
+      (a, b) => Number(b.churn_rate || 0) - Number(a.churn_rate || 0),
     )[0];
 
-    insights.push({
-      title: `${highestContract.contract_type} contracts show higher churn`,
-
-      description: `${highestContract.churn_rate}% churn rate among ${highestContract.total_customers} customers.`,
-    });
+    insights.push(`
+            <div class="insight-item">
+                <strong>Contract Analysis</strong>
+                <p>
+                    ${escapeHTML(highestContract.contract_type || highestContract.contract || "Unknown")}
+                    customers have the highest contract-based
+                    churn rate at
+                    ${formatPercentage(highestContract.churn_rate)}.
+                </p>
+            </div>
+        `);
   }
-
-  // Most common cancellation reason
 
   if (reasons.length > 0) {
     const highestReason = [...reasons].sort(
-      (a, b) => Number(b.customers) - Number(a.customers),
+      (a, b) => Number(b.customers || 0) - Number(a.customers || 0),
     )[0];
 
-    insights.push({
-      title: `Top cancellation reason: ${highestReason.reason}`,
-
-      description: `${highestReason.customers} customer(s) selected this reason.`,
-    });
-  }
-
-  // Customer retention
-
-  insights.push({
-    title: `${formatPercentage(summary.retention_rate)} customer retention`,
-
-    description: `${summary.retained_customers} customers have no recorded cancellation date.`,
-  });
-
-  insightsContainer.innerHTML = insights
-    .map(
-      (item) => `
-
-        <div class="insight-item">
-
-            <span class="insight-dot"></span>
-
-            <div>
-
-                <h4>${escapeHTML(item.title)}</h4>
-
-                <p>${escapeHTML(item.description)}</p>
-
+    insights.push(`
+            <div class="insight-item">
+                <strong>Churn Reasons</strong>
+                <p>
+                    The most frequently reported churn reason is
+                    ${escapeHTML(highestReason.reason || "Unknown")},
+                    affecting
+                    ${formatNumber(highestReason.customers)}
+                    customers.
+                </p>
             </div>
-
-        </div>
-
-    `,
-    )
-    .join("");
-}
-
-// ========================================
-// 7. LOAD COMPLETE DASHBOARD
-// ========================================
-
-async function loadDashboard() {
-  clearError();
-
-  updateAPIStatus("loading", "Loading data");
-
-  const refreshButton = document.getElementById("refreshBtn");
-
-  refreshButton.disabled = true;
-
-  try {
-    // Fetch all API data
-
-    const [summary, plans, contracts, reasons] = await Promise.all([
-      loadSummary(),
-
-      fetchData("/api/churn-by-plan"),
-
-      fetchData("/api/churn-by-contract"),
-
-      fetchData("/api/churn-reasons"),
-    ]);
-
-    // Load charts
-
-    destroyChart(planChart);
-
-    destroyChart(contractChart);
-
-    destroyChart(reasonChart);
-
-    // Plan chart
-
-    planChart = new Chart(document.getElementById("planChart"), {
-      type: "bar",
-
-      data: {
-        labels: plans.map((item) => item.plan_type || "Unknown"),
-
-        datasets: [
-          {
-            label: "Churn Rate",
-
-            data: plans.map((item) => Number(item.churn_rate)),
-
-            backgroundColor: "#6d91ed",
-
-            borderRadius: 7,
-
-            maxBarThickness: 48,
-          },
-        ],
-      },
-
-      options: getBarOptions(),
-    });
-
-    // Contract chart
-
-    contractChart = new Chart(document.getElementById("contractChart"), {
-      type: "bar",
-
-      data: {
-        labels: contracts.map((item) => item.contract_type || "Unknown"),
-
-        datasets: [
-          {
-            label: "Churn Rate",
-
-            data: contracts.map((item) => Number(item.churn_rate)),
-
-            backgroundColor: "#68b5a0",
-
-            borderRadius: 7,
-
-            maxBarThickness: 55,
-          },
-        ],
-      },
-
-      options: getBarOptions(),
-    });
-
-    // Cancellation chart
-
-    reasonChart = new Chart(document.getElementById("reasonChart"), {
-      type: "doughnut",
-
-      data: {
-        labels: reasons.map((item) => item.reason),
-
-        datasets: [
-          {
-            data: reasons.map((item) => Number(item.customers)),
-
-            backgroundColor: [
-              "#4779e8",
-
-              "#68b5a0",
-
-              "#e7ad5c",
-
-              "#e47b7f",
-
-              "#8e83cb",
-
-              "#83a8c7",
-            ],
-
-            borderWidth: 3,
-
-            borderColor: "#ffffff",
-
-            hoverOffset: 6,
-          },
-        ],
-      },
-
-      options: {
-        responsive: true,
-
-        maintainAspectRatio: false,
-
-        cutout: "62%",
-
-        plugins: {
-          legend: {
-            position: "bottom",
-
-            labels: {
-              usePointStyle: true,
-
-              pointStyle: "circle",
-
-              boxWidth: 7,
-
-              padding: 14,
-
-              font: {
-                size: 10,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    // Generate insights
-
-    loadInsights(
-      summary,
-
-      plans,
-
-      contracts,
-
-      reasons,
-    );
-
-    // API connected
-
-    updateAPIStatus("connected", "API Connected");
-  } catch (error) {
-    console.error("Dashboard error:", error);
-
-    updateAPIStatus("failed", "API Unavailable");
-
-    showError(
-      `Unable to load dashboard data. Make sure FastAPI is running at ${API_BASE}. Error: ${error.message}`,
-    );
-  } finally {
-    refreshButton.disabled = false;
+        `);
   }
+
+  container.innerHTML = insights.join("");
 }
 
-// ========================================
-// 8. REFRESH BUTTON
-// ========================================
+// ======================================================
+// REFRESH BUTTON
+// ======================================================
 
-const refreshBtn = document.getElementById("refreshBtn");
+function setupRefreshButton() {
+  const refreshBtn = getElement("refreshBtn");
 
-if (refreshBtn) {
+  if (!refreshBtn) return;
+
   refreshBtn.addEventListener("click", () => {
-    loadDashboard();
+    if (currentSource === "upload" && uploadedData) {
+      renderDashboard(uploadedData);
+    } else {
+      loadDashboard();
+    }
   });
 }
 
-// ========================================
-// 9. INITIALIZE DASHBOARD
-// ========================================
+// ======================================================
+// INITIALIZE DASHBOARD
+// ======================================================
 
-document.addEventListener("DOMContentLoaded", function () {
+document.addEventListener("DOMContentLoaded", () => {
+  createUploadInterface();
+
+  setupRefreshButton();
+
   loadDashboard();
 });
